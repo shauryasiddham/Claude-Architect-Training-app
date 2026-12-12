@@ -1,16 +1,45 @@
-# Publishes a Keystone release whenever a version tag (v1.2.3) is pushed.
-# The app's self-updater reads latest.json from the newest release.
+# Publishes a Keystone release whenever the default branch gets a package.json version
+# that hasn't been released yet. To ship an update: bump "version", add a CHANGELOG.md
+# section, push. Installed apps pick it up via latest.json within a few hours.
 name: Release
 
 on:
   push:
-    tags: ['v*']
+    paths: ['package.json']
+  workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
+  check:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      release: ${{ steps.v.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p 'require("./package.json").version')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v$VERSION is already released; nothing to do."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
   mac:
+    needs: check
+    if: needs.check.outputs.release == 'true'
     runs-on: macos-15 # Apple silicon
     steps:
       - uses: actions/checkout@v4
@@ -20,9 +49,6 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Tag must match package.json version
-        run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
-
       - run: npm ci
 
       - name: Build, sign (ad-hoc), zip
@@ -31,8 +57,10 @@ jobs:
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
+          gh release create "v$VERSION" \
             release/Keystone-mac-arm64.zip release/latest.json \
-            --title "Keystone ${GITHUB_REF_NAME#v}" \
+            --target "$GITHUB_SHA" \
+            --title "Keystone $VERSION" \
             --notes-file release/notes.md

@@ -41,12 +41,9 @@ Apple's standard update system (Squirrel / electron-updater) only works with a p
 
 GitHub builds the app on a Mac for free, because this repo is public.
 
-1. Bump `"version"` in `package.json` and add a `## x.y.z` section to `CHANGELOG.md`. That section becomes the "What's new" text in the app.
-2. Commit, then push a matching tag:
-   ```bash
-   git tag v1.0.1 && git push origin v1.0.1
-   ```
-3. `.github/workflows/release.yml` builds, ad-hoc signs and zips the app, writes `latest.json`, and publishes the release. Every installed copy picks it up within a few hours.
+1. Bump `"version"` in `package.json`, for example `1.0.1`, and add a `## 1.0.1` section to `CHANGELOG.md`. That section becomes the "What's new" text in the app.
+2. Commit and push to the default branch.
+3. `.github/workflows/release.yml` sees a version that hasn't been released yet. It builds, ad-hoc signs and zips the app on a Mac, writes `latest.json`, and publishes release `v1.0.1`. Every installed copy picks it up within a few hours.
 
 ## Running from source
 
