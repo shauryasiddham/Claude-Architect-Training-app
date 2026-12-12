@@ -126,11 +126,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Debounced persistence.
+  const latest = useRef(data);
+  latest.current = data;
   useEffect(() => {
     if (!ready) return;
     window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => bridge.store.save(data), 400);
   }, [data, ready]);
+
+  // Final save when the window closes or the app quits (or restarts to update).
+  useEffect(() => {
+    if (!ready) return;
+    return bridge.onFlush(() => {
+      window.clearTimeout(saveTimer.current);
+      return bridge.store.save(latest.current);
+    });
+  }, [ready]);
 
   // Theme
   useEffect(() => {

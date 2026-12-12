@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, Upload, RefreshCw, Trash2 } from 'lucide-react';
+import { Download, Upload, RefreshCw, Trash2, ArrowDownToLine, RotateCw, FolderInput } from 'lucide-react';
 import { useStore, DEFAULT_DATA } from '../lib/store';
 import { useTutor } from '../lib/tutor';
 import { bridge, isDesktop } from '../lib/bridge';
-import { Toggle } from '../components/bits';
+import { Toggle, Markdown } from '../components/bits';
+import { useUpdates } from '../lib/updates';
 
 export function Settings() {
   const { data, setSettings, update } = useStore();
@@ -32,6 +33,7 @@ export function Settings() {
   };
 
   const st = tutor.status;
+  const up = useUpdates();
 
   return (
     <div className="page narrow">
@@ -84,6 +86,11 @@ export function Settings() {
         </div>
       </div>
 
+      <div className="h3 mt-l">Updates</div>
+      <div className="card pad mt-s" style={{ paddingTop: 4, paddingBottom: 4 }}>
+        <UpdatesSection up={up} />
+      </div>
+
       <div className="h3 mt-l">Your data</div>
       <div className="card pad mt-s" style={{ paddingTop: 4, paddingBottom: 4 }}>
         <div className="setting-row">
@@ -102,5 +109,50 @@ export function Settings() {
       </div>
       <p className="small muted mt-l">Keystone is an independent study tool and isn't affiliated with or endorsed by Anthropic. Questions marked "Official sample" come from Anthropic's public exam guide; all others are original practice material.</p>
     </div>
+  );
+}
+
+function UpdatesSection({ up }: { up: ReturnType<typeof useUpdates> }) {
+  if (!up) return <div className="setting-row"><div className="lbl"><b>Version</b><span>Checking…</span></div></div>;
+  const when = up.lastChecked ? new Date(up.lastChecked).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : null;
+  let status: string;
+  switch (up.phase) {
+    case 'checking': status = 'Checking for updates…'; break;
+    case 'up-to-date': status = `You're on the latest version.${when ? ` Last checked ${when}.` : ''}`; break;
+    case 'available': status = `Version ${up.latest} is available.`; break;
+    case 'downloading': status = `Downloading ${up.latest}… ${Math.round(up.progress * 100)}%`; break;
+    case 'ready': status = `Version ${up.latest} is downloaded and verified. It installs when you restart or quit Keystone.`; break;
+    case 'error': status = up.error || 'Update failed.'; break;
+    default: status = up.support.ok ? 'Checks automatically every few hours.' : '';
+  }
+  const busy = up.phase === 'checking' || up.phase === 'downloading';
+  return (
+    <>
+      <div className="setting-row">
+        <div className="lbl">
+          <b>Keystone {up.current}</b>
+          <span style={up.phase === 'error' ? { color: 'var(--bad)' } : undefined}>{up.support.ok ? status : up.support.message}</span>
+          {up.phase === 'downloading' && <div className="bar mt-s" style={{ height: 5 }}><i style={{ width: `${up.progress * 100}%`, background: 'var(--accent)' }} /></div>}
+        </div>
+        {up.support.ok && up.phase === 'ready' && <button className="btn sm primary" onClick={() => bridge.updates.install()}><RotateCw /> Restart to update</button>}
+        {up.support.ok && up.phase === 'available' && !up.autoDownload && <button className="btn sm" onClick={() => bridge.updates.download()}><ArrowDownToLine /> Download</button>}
+        {up.support.ok && up.phase !== 'ready' && <button className="btn sm" disabled={busy} onClick={() => bridge.updates.check()}><RefreshCw className={busy ? 'spin' : ''} /> Check now</button>}
+        {!up.support.ok && (up.support.reason === 'translocated' || up.support.reason === 'readonly') && (
+          <button className="btn sm" onClick={() => bridge.updates.moveToApplications()}><FolderInput /> Move to Applications</button>
+        )}
+      </div>
+      {up.support.ok && (
+        <div className="setting-row">
+          <div className="lbl"><b>Download updates automatically</b><span>Updates are checked against a SHA-256 checksum and installed the next time Keystone restarts. Your progress is never touched.</span></div>
+          <Toggle on={up.autoDownload} onChange={(v) => bridge.updates.setAuto(v)} />
+        </div>
+      )}
+      {up.notes && up.latest && up.phase !== 'up-to-date' && (
+        <div className="setting-row" style={{ display: 'block' }}>
+          <div className="lbl"><b>What's new in {up.latest}</b></div>
+          <div className="small"><Markdown>{up.notes}</Markdown></div>
+        </div>
+      )}
+    </>
   );
 }

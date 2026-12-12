@@ -1,9 +1,11 @@
-import { BookOpen, Flame, Gauge, Hammer, LibraryBig, ListChecks, RotateCcw, Settings, Sparkles, Timer, BarChart3 } from 'lucide-react';
+import { RotateCw, BookOpen, Flame, Gauge, Hammer, LibraryBig, ListChecks, RotateCcw, Settings, Sparkles, Timer, BarChart3 } from 'lucide-react';
 import { useMemo } from 'react';
 import { Logo } from './bits';
 import { useNav, type Route } from '../lib/nav';
 import { useStore } from '../lib/store';
 import { dueIds, streak, todayCount } from '../lib/analytics';
+import { useUpdates } from '../lib/updates';
+import { bridge } from '../lib/bridge';
 
 export function Sidebar() {
   const { route, go } = useNav();
@@ -12,6 +14,7 @@ export function Sidebar() {
   const s = useMemo(() => streak(data.attempts), [data.attempts]);
   const today = todayCount(data.attempts);
   const goal = data.settings.dailyGoal;
+  const up = useUpdates();
 
   const active = (names: Route['name'][]) => names.includes(route.name);
   const item = (names: Route['name'][], target: Route, icon: React.ReactNode, label: string, badge?: number) => (
@@ -45,6 +48,15 @@ export function Sidebar() {
         {item(['settings'], { name: 'settings' }, <Settings />, 'Settings')}
       </nav>
       <div className="sidebar-foot">
+        {up?.phase === 'ready' && (
+          <button className="update-card no-drag" onClick={() => bridge.updates.install()} title="Restart Keystone to install the update">
+            <RotateCw />
+            <div>
+              <b>Update ready</b>
+              <span>Version {up.latest} · Restart</span>
+            </div>
+          </button>
+        )}
         <div className="streak-card">
           <Flame style={{ width: 22, height: 22, color: s ? 'var(--accent)' : 'var(--ink-3)' }} />
           <div style={{ flex: 1 }}>

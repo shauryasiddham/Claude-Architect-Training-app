@@ -27,6 +27,20 @@ export interface TutorSendRequest {
   customPath?: string;
 }
 
+export type UpdatePhase = 'idle' | 'checking' | 'up-to-date' | 'available' | 'downloading' | 'ready' | 'error';
+
+export interface UpdateState {
+  phase: UpdatePhase;
+  current: string;
+  latest: string | null;
+  notes: string;
+  progress: number;
+  error: string | null;
+  lastChecked: number | null;
+  autoDownload: boolean;
+  support: { ok: boolean; reason?: string; message?: string };
+}
+
 export interface KeystoneBridge {
   platform: string;
   store: { load(): Promise<unknown>; save(data: unknown): Promise<boolean>; path(): Promise<string> };
@@ -39,6 +53,17 @@ export interface KeystoneBridge {
   forge: {
     generate(req: { prompt: string; schema: object; model: string; systemPrompt?: string; allowWeb: boolean; customPath?: string }): Promise<{ ok: boolean; data?: unknown; error?: string }>;
   };
+  updates: {
+    state(): Promise<UpdateState>;
+    check(): Promise<UpdateState>;
+    download(): Promise<UpdateState>;
+    setAuto(on: boolean): Promise<UpdateState>;
+    install(): Promise<boolean>;
+    moveToApplications(): Promise<boolean>;
+    onState(cb: (s: UpdateState) => void): () => void;
+  };
+  version(): Promise<string>;
+  onFlush(cb: () => Promise<unknown> | void): () => void;
   openExternal(url: string): Promise<boolean>;
   setTheme(theme: string): Promise<boolean>;
 }
@@ -83,6 +108,23 @@ function browserFallback(): KeystoneBridge {
       },
     },
     forge: { generate: async () => ({ ok: false, error: 'NOT_INSTALLED' }) },
+    updates: (() => {
+      const st: UpdateState = {
+        phase: 'idle', current: 'preview', latest: null, notes: '', progress: 0, error: null, lastChecked: null, autoDownload: true,
+        support: { ok: false, reason: 'browser', message: 'Updates are only available in the desktop app.' },
+      };
+      return {
+        state: async () => st,
+        check: async () => st,
+        download: async () => st,
+        setAuto: async () => st,
+        install: async () => false,
+        moveToApplications: async () => false,
+        onState: () => () => {},
+      };
+    })(),
+    version: async () => 'preview',
+    onFlush: () => () => {},
     openExternal: async (url) => {
       window.open(url, '_blank', 'noopener');
       return true;

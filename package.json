@@ -11,7 +11,7 @@
     "build": "tsc --noEmit && vite build",
     "start": "npm run build && electron .",
     "validate": "tsx scripts/validate-content.ts",
-    "dist": "npm run validate && npm run build && electron-builder --mac --publish never",
+    "dist": "./scripts/package-mac.sh",
     "typecheck": "tsc --noEmit"
   },
   "build": {
@@ -30,13 +30,7 @@
       "category": "public.app-category.education",
       "target": [
         {
-          "target": "dmg",
-          "arch": [
-            "arm64"
-          ]
-        },
-        {
-          "target": "zip",
+          "target": "dir",
           "arch": [
             "arm64"
           ]

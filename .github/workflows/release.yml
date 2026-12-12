@@ -1,0 +1,38 @@
+# Publishes a Keystone release whenever a version tag (v1.2.3) is pushed.
+# The app's self-updater reads latest.json from the newest release.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-15 # Apple silicon
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Tag must match package.json version
+        run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+
+      - run: npm ci
+
+      - name: Build, sign (ad-hoc), zip
+        run: ./scripts/package-mac.sh
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            release/Keystone-mac-arm64.zip release/latest.json \
+            --title "Keystone ${GITHUB_REF_NAME#v}" \
+            --notes-file release/notes.md

@@ -20,9 +20,37 @@ Keystone is a desktop app for preparing for the **Claude Certified Architect –
 
 There are 147 questions in the bank: Anthropic's 12 official sample questions plus 135 original ones. Every task statement and every scenario is covered.
 
-## Setup (Mac, Apple silicon)
+## Install (Mac with Apple silicon)
 
-Requirements: Node.js 20 or newer (for example, from https://nodejs.org).
+1. Download **[Keystone-mac-arm64.zip](https://github.com/shauryasiddham/claude-architect-training-app/releases/latest/download/Keystone-mac-arm64.zip)**. Safari unzips it for you.
+2. Drag **Keystone.app** into your **Applications** folder. This matters: updates can only install there.
+3. Open it. The first time, macOS says it can't verify the developer, because the app isn't signed with a paid Apple certificate. Click **Done**, then go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to Keystone. You only need to do this once.
+
+### Updates
+
+Keystone updates itself. Every few hours it checks the latest GitHub release. When there's a new version, it downloads it in the background and refuses it unless:
+- its SHA-256 checksum matches the published one, and
+- the version number inside matches, and
+- `codesign --verify` passes.
+
+You'll then see **Update ready** in the sidebar. Click it to restart into the new version, or just keep working and it installs the next time you quit. Your progress lives in `~/Library/Application Support/Keystone/`, outside the app, so updates never touch it. **Settings → Updates** has "Check now", the release notes, and a switch to turn automatic downloads off.
+
+Apple's standard update system (Squirrel / electron-updater) only works with a paid Developer ID certificate, so Keystone uses its own small updater instead: `electron/updater.cjs`.
+
+### Publishing a new version
+
+GitHub builds the app on a Mac for free, because this repo is public.
+
+1. Bump `"version"` in `package.json` and add a `## x.y.z` section to `CHANGELOG.md`. That section becomes the "What's new" text in the app.
+2. Commit, then push a matching tag:
+   ```bash
+   git tag v1.0.1 && git push origin v1.0.1
+   ```
+3. `.github/workflows/release.yml` builds, ad-hoc signs and zips the app, writes `latest.json`, and publishes the release. Every installed copy picks it up within a few hours.
+
+## Running from source
+
+Requirements: Node.js 20 or newer.
 
 ```bash
 npm install
@@ -32,16 +60,10 @@ npm install
 npm run dev
 ```
 
-To build a real `.app` / `.dmg` into `release/`:
+To build the zip yourself (macOS only):
 
 ```bash
 npm run dist
-```
-
-The build is unsigned because Apple signing costs money. If macOS blocks it the first time, right-click the app and choose **Open**, or run:
-
-```bash
-xattr -cr /Applications/Keystone.app
 ```
 
 ### Connecting the tutor to your Claude subscription

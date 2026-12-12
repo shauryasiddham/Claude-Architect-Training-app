@@ -3,11 +3,12 @@
 // which drives the user's locally installed Claude Code CLI (`claude -p`) so that the
 // tutor runs on their Claude Pro/Max subscription instead of a paid API key.
 
-const { app, BrowserWindow, ipcMain, shell, Menu, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, Menu, nativeTheme, net, dialog } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const { spawn, execFile } = require('node:child_process');
+const { createUpdater } = require('./updater.cjs');
 
 const isDev = !!process.env.VITE_DEV_SERVER_URL;
 let win = null;
@@ -279,6 +280,73 @@ ipcMain.handle('app:setTheme', (_e, theme) => {
 });
 
 // ---------------------------------------------------------------------------
+// Saving before quit: the renderer debounces saves by 400 ms, so ask it to flush first.
+// ---------------------------------------------------------------------------
+function flushRenderer() {
+  if (!win || win.isDestroyed()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => { clearTimeout(t); ipcMain.removeListener('app:flushed', done); resolve(); };
+    const t = setTimeout(done, 1500);
+    ipcMain.once('app:flushed', done);
+    win.webContents.send('app:flush');
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Self-update (see updater.cjs)
+// ---------------------------------------------------------------------------
+// process.execPath is …/Keystone.app/Contents/MacOS/Keystone
+const bundlePath = path.resolve(process.execPath, '..', '..', '..');
+let updater = null;
+let relaunchAfterUpdate = false;
+let readyToQuit = false;
+
+function initUpdater() {
+  updater = createUpdater({
+    currentVersion: app.getVersion(),
+    bundlePath,
+    workDir: path.join(dataDir(), 'updates'),
+    packaged: app.isPackaged,
+    fetchImpl: (url, init) => net.fetch(url, init),
+    onState: (state) => {
+      for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('updates:state', state);
+    },
+    log: (...a) => console.warn('[updater]', ...a),
+  });
+  updater.start();
+}
+
+ipcMain.handle('updates:state', () => updater.state());
+ipcMain.handle('updates:check', () => updater.check({ manual: true }));
+ipcMain.handle('updates:download', () => updater.download());
+ipcMain.handle('updates:setAuto', (_e, on) => updater.setAutoDownload(on));
+ipcMain.handle('updates:install', () => {
+  if (updater.state().phase !== 'ready') return false;
+  relaunchAfterUpdate = true;
+  app.quit(); // before-quit flushes progress, then spawns the installer with relaunch
+  return true;
+});
+ipcMain.handle('updates:moveToApplications', async () => {
+  if (process.platform !== 'darwin' || !app.isPackaged) return false;
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'question',
+    buttons: ['Move to Applications', 'Cancel'],
+    defaultId: 0,
+    message: 'Move Keystone to your Applications folder?',
+    detail: 'Keystone will quit, move itself, and reopen. Your progress is kept.',
+  });
+  if (response !== 0) return false;
+  await flushRenderer();
+  try {
+    return app.moveToApplicationsFolder();
+  } catch (e) {
+    dialog.showErrorBox('Could not move Keystone', String(e.message || e));
+    return false;
+  }
+});
+ipcMain.handle('app:version', () => app.getVersion());
+
+// ---------------------------------------------------------------------------
 // Window
 // ---------------------------------------------------------------------------
 function createWindow() {
@@ -302,6 +370,17 @@ function createWindow() {
   });
 
   win.once('ready-to-show', () => win.show());
+
+  // Closing the window: save pending progress first.
+  let flushedOnClose = false;
+  win.on('close', (e) => {
+    if (flushedOnClose || readyToQuit) return; // when quitting, before-quit already saved
+    e.preventDefault();
+    flushRenderer().finally(() => {
+      flushedOnClose = true;
+      if (win && !win.isDestroyed()) win.close();
+    });
+  });
 
   // Any link that tries to leave the app opens in the default browser instead.
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -347,8 +426,22 @@ function buildMenu() {
 app.whenReady().then(() => {
   buildMenu();
   createWindow();
+  initUpdater();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('before-quit', (e) => {
+  if (readyToQuit) return;
+  e.preventDefault();
+  flushRenderer().finally(() => {
+    readyToQuit = true;
+    // A downloaded update installs now: immediately with relaunch if the user asked,
+    // otherwise quietly on this quit, ready for next launch.
+    if (updater && updater.state().phase === 'ready') updater.spawnInstaller(relaunchAfterUpdate);
+    for (const child of running.values()) child.kill('SIGTERM');
+    app.quit();
   });
 });
 
