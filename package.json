@@ -3,6 +3,10 @@
   "productName": "Keystone",
   "version": "1.0.0",
   "description": "Keystone — a study app for the Claude Certified Architect – Foundations exam, with an AI tutor powered by your Claude subscription.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/shauryasiddham/claude-architect-training-app.git"
+  },
   "main": "electron/main.cjs",
   "private": true,
   "license": "MIT",
